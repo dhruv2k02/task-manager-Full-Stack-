@@ -166,6 +166,12 @@ function renderApp(error = "") {
               `).join("") || `<div class="empty">No projects yet.</div>`}
             </div>
             ${isAdmin ? projectForm() : ""}
+            <div class="deleted-box">
+              <h2>Deleted Tasks</h2>
+              <div class="task-list">
+                ${state.deletedTasks.map(deletedTaskCard).join("") || `<div class="empty">No deleted tasks.</div>`}
+              </div>
+            </div>
           </aside>
           <section class="panel">
             <div class="row between">
@@ -178,12 +184,6 @@ function renderApp(error = "") {
             ${selectedProject ? taskForm(selectedProject, isAdmin) : ""}
             <div class="task-list">
               ${visibleTasks.map(taskCard).join("") || `<div class="empty">No tasks match this view.</div>`}
-            </div>
-            <div class="deleted-box">
-              <h2>Deleted Tasks</h2>
-              <div class="task-list">
-                ${state.deletedTasks.map(deletedTaskCard).join("") || `<div class="empty">No deleted tasks.</div>`}
-              </div>
             </div>
           </section>
         </section>
