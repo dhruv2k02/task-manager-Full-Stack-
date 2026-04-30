@@ -9,7 +9,8 @@ const state = {
   deletedTasks: [],
   summary: {},
   selectedProjectId: null,
-  authMode: "login"
+  authMode: "login",
+  showTaskForm: false
 };
 
 function api(path, options = {}) {
@@ -179,9 +180,12 @@ function renderApp(error = "") {
                 <h2>${selectedProject ? escapeText(selectedProject.name) : "Tasks"}</h2>
                 <p class="muted">${selectedProject ? escapeText(selectedProject.description || "No description") : "Select a project to focus the board."}</p>
               </div>
-              ${selectedProject ? `<span class="pill">${selectedProject.done_count || 0}/${selectedProject.task_count || 0} done</span>` : ""}
+              <div class="row">
+                ${selectedProject ? `<span class="pill">${selectedProject.done_count || 0}/${selectedProject.task_count || 0} done</span>` : ""}
+                ${selectedProject ? `<button id="toggleTaskForm" class="secondary" style="border-radius: 50%; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 20px;" title="Create Task">+</button>` : ""}
+              </div>
             </div>
-            ${selectedProject ? taskForm(selectedProject, isAdmin) : ""}
+            ${selectedProject && state.showTaskForm ? taskForm(selectedProject, isAdmin) : ""}
             <div class="task-list">
               ${visibleTasks.map(taskCard).join("") || `<div class="empty">No tasks match this view.</div>`}
             </div>
@@ -205,6 +209,14 @@ function renderApp(error = "") {
 
   const taskCreate = document.querySelector("#taskForm");
   if (taskCreate) taskCreate.addEventListener("submit", submitTask);
+
+  const toggleTaskFormBtn = document.querySelector("#toggleTaskForm");
+  if (toggleTaskFormBtn) {
+    toggleTaskFormBtn.addEventListener("click", () => {
+      state.showTaskForm = !state.showTaskForm;
+      renderApp();
+    });
+  }
 
   document.querySelectorAll("[data-status-task]").forEach((select) => {
     select.addEventListener("change", () => updateTask(select.dataset.statusTask, { status: select.value }));

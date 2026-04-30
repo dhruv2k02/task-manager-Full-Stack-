@@ -48,6 +48,8 @@ button.restore-btn {
   background: white;
   border: 1px solid lightgreen;
   color: darkgreen;
+  padding: 4px 8px;
+  font-size: 13px;
 }
 
 button.restore-btn:hover {
