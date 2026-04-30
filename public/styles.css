@@ -34,6 +34,16 @@ button.secondary {
   background: #f7f7f7;
 }
 
+button.danger {
+  background: #ffdada;
+  border-color: #900;
+  color: #900;
+}
+
+button.danger:hover {
+  background: #ffc8c8;
+}
+
 input,
 select,
 textarea {

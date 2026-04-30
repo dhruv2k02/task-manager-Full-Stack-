@@ -200,6 +200,10 @@ function renderApp(error = "") {
   document.querySelectorAll("[data-status-task]").forEach((select) => {
     select.addEventListener("change", () => updateTask(select.dataset.statusTask, { status: select.value }));
   });
+
+  document.querySelectorAll("[data-delete-task]").forEach((button) => {
+    button.addEventListener("click", () => deleteTask(button.dataset.deleteTask));
+  });
 }
 
 function userOptions(selectedId = "") {
@@ -281,6 +285,7 @@ function taskCard(task) {
           ${["Todo", "In Progress", "Done"].map((status) => `<option ${task.status === status ? "selected" : ""}>${status}</option>`).join("")}
         </select>
       </label>
+      <button class="danger" data-delete-task="${task.id}" type="button">Delete Task</button>
     </article>
   `;
 }
@@ -325,6 +330,16 @@ async function submitTask(event) {
 async function updateTask(taskId, payload) {
   try {
     await api(`/api/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) });
+    await loadApp();
+  } catch (err) {
+    renderApp(err.message);
+  }
+}
+
+async function deleteTask(taskId) {
+  if (!confirm("Delete this task?")) return;
+  try {
+    await api(`/api/tasks/${taskId}`, { method: "DELETE" });
     await loadApp();
   } catch (err) {
     renderApp(err.message);

@@ -345,6 +345,16 @@ app.patch("/api/tasks/:taskId", auth, (req, res, next) => {
   }
 });
 
+app.delete("/api/tasks/:taskId", auth, (req, res) => {
+  const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(Number(req.params.taskId));
+  if (!existing) return res.status(404).json({ error: "Task not found." });
+  if (req.user.role !== "Admin" && existing.assignee_id !== req.user.id) {
+    return res.status(403).json({ error: "Members can only delete their assigned tasks." });
+  }
+  db.prepare("DELETE FROM tasks WHERE id = ?").run(existing.id);
+  res.json({ message: "Task deleted." });
+});
+
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(err.status || 500).json({ error: err.message || "Something went wrong." });
