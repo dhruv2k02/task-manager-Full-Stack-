@@ -231,6 +231,16 @@ p {
   padding: 12px;
 }
 
+.deleted-box {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid #ccc;
+}
+
+.deleted-task {
+  background: #fafafa;
+}
+
 .task-head {
   display: flex;
   justify-content: space-between;

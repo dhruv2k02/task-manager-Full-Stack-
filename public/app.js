@@ -6,6 +6,7 @@ const state = {
   users: [],
   projects: [],
   tasks: [],
+  deletedTasks: [],
   summary: {},
   selectedProjectId: null,
   authMode: "login"
@@ -103,15 +104,17 @@ function renderAuth(error = "") {
 
 async function loadApp() {
   try {
-    const [users, projects, dashboard] = await Promise.all([
+    const [users, projects, dashboard, deletedTasks] = await Promise.all([
       api("/api/users"),
       api("/api/projects"),
-      api("/api/dashboard")
+      api("/api/dashboard"),
+      api("/api/deleted-tasks")
     ]);
     state.users = users.users;
     state.projects = projects.projects;
     state.summary = dashboard.summary || {};
     state.tasks = dashboard.tasks || [];
+    state.deletedTasks = deletedTasks.tasks || [];
     if (!state.selectedProjectId && state.projects[0]) state.selectedProjectId = state.projects[0].id;
     renderApp();
   } catch (err) {
@@ -176,6 +179,12 @@ function renderApp(error = "") {
             <div class="task-list">
               ${visibleTasks.map(taskCard).join("") || `<div class="empty">No tasks match this view.</div>`}
             </div>
+            <div class="deleted-box">
+              <h2>Deleted Tasks</h2>
+              <div class="task-list">
+                ${state.deletedTasks.map(deletedTaskCard).join("") || `<div class="empty">No deleted tasks.</div>`}
+              </div>
+            </div>
           </section>
         </section>
       </div>
@@ -203,6 +212,10 @@ function renderApp(error = "") {
 
   document.querySelectorAll("[data-delete-task]").forEach((button) => {
     button.addEventListener("click", () => deleteTask(button.dataset.deleteTask));
+  });
+
+  document.querySelectorAll("[data-restore-task]").forEach((button) => {
+    button.addEventListener("click", () => restoreTask(button.dataset.restoreTask));
   });
 }
 
@@ -290,6 +303,25 @@ function taskCard(task) {
   `;
 }
 
+function deletedTaskCard(task) {
+  return html`
+    <article class="task-card deleted-task">
+      <div class="task-head">
+        <div>
+          <h3>${escapeText(task.title)}</h3>
+          <p class="muted">${escapeText(task.project_name || "Project")} - deleted by ${escapeText(task.deleted_by_name || "Unknown")}</p>
+          <p class="muted">Deleted at: ${escapeText(task.deleted_at || "-")}</p>
+        </div>
+        <span class="pill">${escapeText(task.status)}</span>
+      </div>
+      <div class="row">
+        <span class="pill">${escapeText(task.assignee_name || "Unassigned")}</span>
+        <button data-restore-task="${task.id}" type="button">Restore Task</button>
+      </div>
+    </article>
+  `;
+}
+
 async function submitProject(event) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
@@ -340,6 +372,15 @@ async function deleteTask(taskId) {
   if (!confirm("Delete this task?")) return;
   try {
     await api(`/api/tasks/${taskId}`, { method: "DELETE" });
+    await loadApp();
+  } catch (err) {
+    renderApp(err.message);
+  }
+}
+
+async function restoreTask(taskId) {
+  try {
+    await api(`/api/tasks/${taskId}/restore`, { method: "POST" });
     await loadApp();
   } catch (err) {
     renderApp(err.message);

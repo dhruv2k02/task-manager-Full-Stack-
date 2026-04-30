@@ -59,6 +59,8 @@ function initDb() {
       priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Low', 'Medium', 'High')),
       due_date TEXT,
       created_by INTEGER NOT NULL,
+      deleted_at TEXT,
+      deleted_by INTEGER,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
@@ -66,6 +68,10 @@ function initDb() {
       FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE CASCADE
     );
   `);
+
+  const taskColumns = db.prepare("PRAGMA table_info(tasks)").all().map((column) => column.name);
+  if (!taskColumns.includes("deleted_at")) db.exec("ALTER TABLE tasks ADD COLUMN deleted_at TEXT");
+  if (!taskColumns.includes("deleted_by")) db.exec("ALTER TABLE tasks ADD COLUMN deleted_by INTEGER");
 
   const count = db.prepare("SELECT COUNT(*) AS total FROM users").get().total;
   if (count === 0) {
@@ -180,7 +186,7 @@ function projectRowsFor(user) {
     JOIN users u ON u.id = p.owner_id
     JOIN project_members pm_all ON pm_all.project_id = p.id
     LEFT JOIN project_members pm ON pm.project_id = p.id
-    LEFT JOIN tasks t ON t.project_id = p.id
+      LEFT JOIN tasks t ON t.project_id = p.id AND t.deleted_at IS NULL
     ${where}
     GROUP BY p.id
     ORDER BY p.created_at DESC
@@ -233,7 +239,7 @@ app.get("/api/dashboard", auth, (req, res) => {
     FROM tasks t
     JOIN projects p ON p.id = t.project_id
     LEFT JOIN project_members pm ON pm.project_id = p.id
-    WHERE 1 = 1 ${filters}
+    WHERE t.deleted_at IS NULL ${filters}
   `).get({ userId: req.user.id });
   const tasks = projectIds.length
     ? db.prepare(`
@@ -241,7 +247,7 @@ app.get("/api/dashboard", auth, (req, res) => {
         FROM tasks t
         JOIN projects p ON p.id = t.project_id
         LEFT JOIN users u ON u.id = t.assignee_id
-        WHERE t.project_id IN (${projectIds.map(() => "?").join(",")})
+        WHERE t.deleted_at IS NULL AND t.project_id IN (${projectIds.map(() => "?").join(",")})
         ORDER BY CASE t.status WHEN 'Todo' THEN 1 WHEN 'In Progress' THEN 2 ELSE 3 END, t.due_date IS NULL, t.due_date
       `).all(...projectIds)
     : [];
@@ -275,7 +281,7 @@ app.get("/api/projects/:projectId/tasks", auth, requireProjectAccess, (req, res)
     FROM tasks t
     JOIN projects p ON p.id = t.project_id
     LEFT JOIN users u ON u.id = t.assignee_id
-    WHERE t.project_id = ?
+    WHERE t.deleted_at IS NULL AND t.project_id = ?
     ORDER BY t.created_at DESC
   `).all(Number(req.params.projectId));
   res.json({ tasks });
@@ -311,7 +317,7 @@ app.post("/api/tasks", auth, requireProjectAccess, (req, res, next) => {
 
 app.patch("/api/tasks/:taskId", auth, (req, res, next) => {
   try {
-    const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(Number(req.params.taskId));
+    const existing = db.prepare("SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL").get(Number(req.params.taskId));
     if (!existing) return res.status(404).json({ error: "Task not found." });
     if (req.user.role !== "Admin" && existing.assignee_id !== req.user.id) {
       return res.status(403).json({ error: "Members can only update their assigned tasks." });
@@ -346,13 +352,39 @@ app.patch("/api/tasks/:taskId", auth, (req, res, next) => {
 });
 
 app.delete("/api/tasks/:taskId", auth, (req, res) => {
-  const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(Number(req.params.taskId));
+  const existing = db.prepare("SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL").get(Number(req.params.taskId));
   if (!existing) return res.status(404).json({ error: "Task not found." });
   if (req.user.role !== "Admin" && existing.assignee_id !== req.user.id) {
     return res.status(403).json({ error: "Members can only delete their assigned tasks." });
   }
-  db.prepare("DELETE FROM tasks WHERE id = ?").run(existing.id);
+  db.prepare("UPDATE tasks SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+    .run(req.user.id, existing.id);
   res.json({ message: "Task deleted." });
+});
+
+app.get("/api/deleted-tasks", auth, (req, res) => {
+  const filters = req.user.role === "Admin" ? "" : "AND t.assignee_id = @userId";
+  const tasks = db.prepare(`
+    SELECT t.*, p.name AS project_name, u.name AS assignee_name, d.name AS deleted_by_name
+    FROM tasks t
+    JOIN projects p ON p.id = t.project_id
+    LEFT JOIN users u ON u.id = t.assignee_id
+    LEFT JOIN users d ON d.id = t.deleted_by
+    WHERE t.deleted_at IS NOT NULL ${filters}
+    ORDER BY t.deleted_at DESC
+  `).all({ userId: req.user.id });
+  res.json({ tasks });
+});
+
+app.post("/api/tasks/:taskId/restore", auth, (req, res) => {
+  const existing = db.prepare("SELECT * FROM tasks WHERE id = ? AND deleted_at IS NOT NULL").get(Number(req.params.taskId));
+  if (!existing) return res.status(404).json({ error: "Deleted task not found." });
+  if (req.user.role !== "Admin" && existing.assignee_id !== req.user.id) {
+    return res.status(403).json({ error: "Members can only restore their assigned tasks." });
+  }
+  db.prepare("UPDATE tasks SET deleted_at = NULL, deleted_by = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+    .run(existing.id);
+  res.json({ message: "Task restored." });
 });
 
 app.use((err, req, res, next) => {
