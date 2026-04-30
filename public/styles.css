@@ -44,6 +44,16 @@ button.danger:hover {
   background: #ffc8c8;
 }
 
+button.restore-btn {
+  background: white;
+  border: 1px solid lightgreen;
+  color: darkgreen;
+}
+
+button.restore-btn:hover {
+  background: #eaffea;
+}
+
 input,
 select,
 textarea {

@@ -316,7 +316,7 @@ function deletedTaskCard(task) {
       </div>
       <div class="row">
         <span class="pill">${escapeText(task.assignee_name || "Unassigned")}</span>
-        <button data-restore-task="${task.id}" type="button">Restore Task</button>
+        <button class="restore-btn" data-restore-task="${task.id}" type="button">Restore Task</button>
       </div>
     </article>
   `;
